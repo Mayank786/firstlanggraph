@@ -4,7 +4,7 @@ A production-ready conversational AI agent service built with **LangGraph**, **F
 
 Unlike stateless chatbots that rely solely on static training data and lose context across requests, this platform uses a cyclic state machine to autonomously decide when to query real-time web data versus when to answer from persistent multi-session memory.
 
-🔗 **Live Interactive API Docs:** [http://3.25.104](http://3.25.104)
+🔗 **Live Interactive API Docs:** [http://3.25.104.114:8000](http://3.25.104.114:8000)
 
 ---
 
@@ -103,11 +103,11 @@ sudo journalctl -u langgraph -f     # Stream live application logs
 
 ## 🧪 API Usage & Testing
 
-Open `http://3.25.104` in your browser or test via `curl`:
+Open `http://3.25.104.114:8000` in your browser or test via `curl`:
 
 ### 1. Send a Chat Message (`POST /chat`)
 ```bash
-curl -X POST "http://3.25.104" \
+curl -X POST "http://3.25.104.114:8000" \
   -H "Content-Type: application/json" \
   -d '{
     "message": "Hi, I am Mayank. Give me today'\''s top news in India.",
@@ -117,7 +117,7 @@ curl -X POST "http://3.25.104" \
 
 ### 2. Verify Cross-Turn Memory (`POST /chat`)
 ```bash
-curl -X POST "http://3.25.104" \
+curl -X POST "http://3.25.104.114:8000" \
   -H "Content-Type: application/json" \
   -d '{
     "message": "What is my name?",
@@ -127,7 +127,7 @@ curl -X POST "http://3.25.104" \
 
 ### 3. Inspect Saved State (`GET /history/{thread_id}`)
 ```bash
-curl "http://3.25.104"
+curl "http://3.25.104.114:8000"
 ```
 
 ---
