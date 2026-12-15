@@ -3,59 +3,42 @@ from typing import Annotated
 from typing_extensions import TypedDict
 
 from langchain_groq import ChatGroq
-from langchain_community.tools.tavily_search import TavilySearchResults
+from langchain_tavily import TavilySearch
 from langgraph.graph import StateGraph, START
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-
-# Keep track of the conversation history as a list of messages.
-# add_messages appends new messages instead of overwriting old ones.
+# Define what data flows through the graph at every step.
 class AgentState(TypedDict):
     messages: Annotated[list, add_messages]
 
-
-# Set up the web search tool (grab top 2 results to keep responses fast)
-web_search = TavilySearchResults(max_results=2)
+# Limit to 1 concise search result so we never exceed free-tier token limits
+web_search = TavilySearch(max_results=1)
 tools = [web_search]
 
-# Initialize the Groq model (automatically reads GROQ_API_KEY from EC2 environment)
-llm = ChatGroq(model="llama-3.3-70b-versatile", temperature=0)
+# Use llama-3.1-8b-instant for fast responses and generous free-tier TPM limits
+llm = ChatGroq(model="llama-3.1-8b-instant", temperature=0)
 llm_with_tools = llm.bind_tools(tools)
 
-
-# Node 1: The main LLM step that reads the chat history and decides what to do
+# Step 1 (Model Node): Send only the last 6 messages so long threads stay under token limits
 def call_model(state: AgentState):
-    reply = llm_with_tools.invoke(state["messages"])
+    recent_messages = state["messages"][-6:]
+    reply = llm_with_tools.invoke(recent_messages)
     return {"messages": [reply]}
 
-
-# Node 2: Executes the web search tool whenever the LLM asks for it
+# Step 2 (Tools Node): Run web search whenever the LLM asks for it
 run_tools = ToolNode(tools=tools)
 
-
-# Build the workflow graph
+# Build and compile the LangGraph workflow with persistent SQLite memory
 workflow = StateGraph(AgentState)
-
-# Register both nodes
 workflow.add_node("model", call_model)
 workflow.add_node("tools", run_tools)
 
-# Start at the model node
 workflow.add_edge(START, "model")
-
-# After the model responds, check if it asked to use a tool.
-# If yes -> go to "tools". If no -> finish and return the answer.
 workflow.add_conditional_edges("model", tools_condition)
-
-# Once the tool finishes searching, send the results back to the model
 workflow.add_edge("tools", "model")
 
-
-# Store chat history in a SQLite file directly on EC2's persistent EBS disk
 db_conn = sqlite3.connect("chat_memory.sqlite", check_same_thread=False)
 checkpointer = SqliteSaver(db_conn)
-
-# Compile everything into a runnable LangGraph app
 agent_app = workflow.compile(checkpointer=checkpointer)
